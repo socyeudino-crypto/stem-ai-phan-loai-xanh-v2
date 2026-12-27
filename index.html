@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trợ lí xanh – AI phân loại rác</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <style>
+    :root {
+      --forest: #123d32;
+      --forest-2: #1b5745;
+      --mint: #eaf7ef;
+      --mint-2: #d7efdf;
+      --neon: #b7f36b;
+      --orange: #ffbd78;
+      --ink: #18352d;
+      --muted: #688078;
+      --white: #fff;
+      --line: #d9e9df;
+      --shadow: 0 18px 45px rgba(18, 61, 50, .10);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      color: var(--ink);
+      background: #f5fbf6;
+    }
+    header {
+      background: var(--forest);
+      color: white;
+      padding: 18px max(5vw, 22px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 43px; height: 43px; border-radius: 14px;
+      display: grid; place-items: center; background: var(--neon);
+      color: var(--forest); font-size: 23px;
+    }
+    .brand strong { display: block; font-size: 17px; letter-spacing: .3px; }
+    .brand small { color: #c4ddcf; }
+    nav { display: flex; gap: 22px; flex-wrap: wrap; }
+    nav a { color: #e1f2e7; text-decoration: none; font-size: 14px; }
+    nav a:hover { color: var(--neon); }
+    .hero {
+      background: linear-gradient(120deg, var(--forest), #28664e);
+      color: white; padding: 58px max(5vw, 22px) 72px;
+      position: relative; overflow: hidden;
+    }
+    .hero:after {
+      content: "♻"; position: absolute; right: 8%; top: -35px;
+      font-size: 220px; color: rgba(255,255,255,.055); transform: rotate(-15deg);
+    }
+    .hero-inner { max-width: 1100px; margin: auto; position: relative; z-index: 1; }
+    .eyebrow { color: var(--neon); font-weight: 700; letter-spacing: 2px; font-size: 12px; }
+    h1 { font-size: clamp(34px, 5vw, 55px); line-height: 1.08; max-width: 650px; margin: 14px 0; }
+    .hero p { color: #d8ebe0; max-width: 590px; line-height: 1.7; margin-bottom: 24px; }
+    .hero a {
+      display: inline-block; background: var(--neon); color: var(--forest);
+      text-decoration: none; font-weight: 800; padding: 13px 20px; border-radius: 12px;
+    }
+    main { max-width: 1100px; margin: -28px auto 0; padding: 0 22px 60px; position: relative; }
+    .workspace {
+      background: white; border: 1px solid var(--line); border-radius: 22px;
+      box-shadow: var(--shadow); padding: 26px; display: grid;
+      grid-template-columns: 1.05fr .95fr; gap: 26px;
+    }
+    h2 { margin: 0 0 8px; font-size: 23px; }
+    .sub { color: var(--muted); line-height: 1.55; font-size: 14px; margin: 0 0 20px; }
+    .preview {
+      min-height: 300px; border: 2px dashed #c7dfce; border-radius: 18px;
+      background: var(--mint); display: grid; place-items: center; overflow: hidden;
+      position: relative;
+    }
+    .preview video, .preview img { width: 100%; height: 100%; max-height: 420px; object-fit: contain; display: none; }
+    .placeholder { text-align: center; padding: 30px; color: #648075; }
+    .placeholder .camera-icon { font-size: 48px; display: block; margin-bottom: 10px; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 15px; }
+    button, .upload-label {
+      border: 0; border-radius: 11px; padding: 12px 16px; font-weight: 750;
+      cursor: pointer; font-size: 14px; transition: transform .15s, opacity .15s;
+    }
+    button:hover, .upload-label:hover { transform: translateY(-1px); }
+    button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+    .primary { background: var(--forest-2); color: white; }
+    .lime { background: var(--neon); color: var(--forest); }
+    .soft { background: var(--mint-2); color: var(--forest); }
+    .upload-label { background: #fff0df; color: #80501f; display: inline-flex; align-items: center; }
+    input[type=file] { display: none; }
+    .result-panel {
+      background: #f7fbf7; border: 1px solid var(--line); border-radius: 18px;
+      padding: 22px; min-height: 300px;
+    }
+    .result-tag { color: #6b8a7b; font-size: 11px; letter-spacing: 1.5px; font-weight: 800; }
+    .result-name { font-size: 28px; font-weight: 850; color: var(--forest); margin: 12px 0 5px; }
+    .confidence { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .meter { height: 9px; background: #e1eee5; border-radius: 20px; overflow: hidden; }
+    .meter-fill { height: 100%; width: 0%; background: #78c65b; border-radius: 20px; transition: width .3s; }
+    .advice { background: white; border-radius: 13px; padding: 15px; margin-top: 18px; line-height: 1.6; font-size: 14px; }
+    .advice strong { color: var(--forest); }
+    .status { color: var(--muted); font-size: 13px; margin-top: 12px; min-height: 20px; }
+    .lower { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 22px; }
+    .info-card { background: white; border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+    .info-card p, .info-card li { color: var(--muted); line-height: 1.65; font-size: 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .chip { background: var(--mint); color: var(--forest-2); padding: 8px 11px; border-radius: 30px; font-size: 12px; font-weight: 700; }
+    .faq button { display: block; width: 100%; text-align: left; background: var(--mint); color: var(--forest); margin-top: 9px; }
+    .faq-answer { padding: 10px 12px; color: var(--muted); font-size: 13px; line-height: 1.6; display: none; }
+    footer { background: var(--forest); color: #d7e9dd; text-align: center; padding: 24px; font-size: 13px; }
+    footer strong { color: var(--neon); }
+    @media (max-width: 760px) {
+      header { align-items: flex-start; flex-direction: column; }
+      .workspace, .lower { grid-template-columns: 1fr; }
+      .workspace { padding: 17px; }
+      .hero { padding-top: 42px; }
+      .preview { min-height: 240px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">♻</div>
+      <div><strong>AI SORT</strong><small>Trợ lí xanh · STEM Project</small></div>
+    </div>
+    <nav>
+      <a href="#gioi-thieu">Giới thiệu</a>
+      <a href="#nhan-dien">Nhận diện rác</a>
+      <a href="#meo">Mẹo phân loại</a>
+    </nav>
+  </header>
+
+  <section class="hero" id="gioi-thieu">
+    <div class="hero-inner">
+      <div class="eyebrow">CÔNG NGHỆ VÌ MÔI TRƯỜNG</div>
+      <h1>Phân loại đúng hơn.<br>Trái đất xanh hơn.</h1>
+      <p>Đưa rác thải đến trước camera hoặc tải ảnh lên. Trợ lí xanh sẽ sử dụng mô hình AI để dự đoán nhóm rác và gợi ý cách xử lý phù hợp.</p>
+      <a href="#nhan-dien">Bắt đầu nhận diện →</a>
+    </div>
+  </section>
+
+  <main>
+    <section class="workspace" id="nhan-dien">
+      <div>
+        <h2>Nhận diện rác thải</h2>
+        <p class="sub">Bạn có thể sử dụng camera hoặc chọn một hình ảnh có sẵn trong thiết bị.</p>
+        <div class="preview" id="preview">
+          <div class="placeholder" id="placeholder">
+            <span class="camera-icon">📷</span>
+            <strong>Hình ảnh sẽ xuất hiện ở đây</strong>
+            <div style="font-size:13px;margin-top:7px">Đặt vật thể trong khung hình, đủ sáng và nhìn rõ.</div>
+          </div>
+          <video id="webcam" autoplay playsinline></video>
+          <img id="uploaded-image" alt="Ảnh rác được chọn">
+        </div>
+        <div class="controls">
+          <button class="primary" id="start-camera">Bật camera</button>
+          <button class="soft" id="switch-camera" disabled>Đổi camera</button>
+          <label class="upload-label" for="image-input">Tải ảnh lên</label>
+          <input id="image-input" type="file" accept="image/*">
+          <button class="lime" id="predict-button" disabled>Phân loại</button>
+        </div>
+        <div class="status" id="status" aria-live="polite">Đang chờ bạn chọn ảnh hoặc bật camera.</div>
+      </div>
+
+      <div class="result-panel">
+        <div class="result-tag">KẾT QUẢ AI SORT</div>
+        <div class="result-name" id="result-name">Chưa có kết quả</div>
+        <div class="confidence" id="confidence">Kết quả sẽ hiển thị sau khi nhận diện.</div>
+        <div class="meter"><div class="meter-fill" id="meter-fill"></div></div>
+        <div class="advice" id="advice"><strong>Gợi ý:</strong><br>Hãy chọn ảnh hoặc bật camera, sau đó nhấn “Phân loại”.</div>
+        <div class="status" id="model-status">Mô hình AI chưa được tải.</div>
+      </div>
+    </section>
+
+    <section class="lower" id="meo">
+      <div class="info-card">
+        <h2>AI đang tìm nhóm nào?</h2>
+        <p>Mô hình sẽ trả về nhãn mà nhóm đã huấn luyện. Website hiển thị nhãn dự đoán và độ tin cậy để người dùng tham khảo.</p>
+        <div class="chips">
+          <span class="chip">Nhựa</span><span class="chip">Giấy</span>
+          <span class="chip">Kim loại</span><span class="chip">Vật liệu phức hợp</span>
+          <span class="chip">Khó phân loại</span><span class="chip">Không xác định rõ</span>
+        </div>
+        <p><strong>Lưu ý:</strong> Với vật thể bị che khuất, ảnh mờ hoặc độ tin cậy thấp, AI có thể chưa đưa ra kết luận chắc chắn.</p>
+      </div>
+      <div class="info-card faq">
+        <h2>Mẹo phân loại rác</h2>
+        <p>Chọn một câu hỏi để xem hướng dẫn nhanh.</p>
+        <button data-answer="Làm sạch phần thức ăn còn sót nếu có thể, để ráo và kiểm tra hướng dẫn thu gom tại địa phương.">♻ Vì sao nên làm sạch bao bì?</button>
+        <div class="faq-answer"></div>
+        <button data-answer="Một số bao bì gồm nhiều lớp vật liệu ép lại với nhau nên khó tách và khó xác định nhóm tái chế. Hãy kiểm tra ký hiệu trên bao bì hoặc hướng dẫn thu gom tại địa phương.">📦 Vì sao hộp sữa, vỏ bánh khó phân loại?</button>
+        <div class="faq-answer"></div>
+        <button data-answer="Nếu AI báo không xác định rõ, hãy chụp lại vật thể ở nơi đủ sáng, đặt vật thể riêng trên nền đơn giản và thử lại. Không nên cố ép AI đưa ra kết luận khi ảnh chưa rõ.">🔎 AI không nhận diện được thì sao?</button>
+        <div class="faq-answer"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer><strong>AI SORT</strong> · Trợ lí xanh – AI phân loại rác (STEM)<br>Phân loại có ý thức hôm nay, môi trường xanh ngày mai.</footer>
+
+  <script>
+    // Model Teachable Machine của dự án
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/G8flRJpEC/";
+    const CONFIDENCE_LIMIT = 0.65;
+
+    let model = null;
+    let stream = null;
+    let facingMode = "environment";
+    let selectedSource = null;
+
+    const video = document.getElementById("webcam");
+    const uploadedImage = document.getElementById("uploaded-image");
+    const placeholder = document.getElementById("placeholder");
+    const startButton = document.getElementById("start-camera");
+    const switchButton = document.getElementById("switch-camera");
+    const predictButton = document.getElementById("predict-button");
+    const imageInput = document.getElementById("image-input");
+    const statusText = document.getElementById("status");
+    const modelStatus = document.getElementById("model-status");
+
+    async function loadModel() {
+      try {
+        modelStatus.textContent = "Đang tải mô hình AI...";
+        model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+        modelStatus.textContent = "Đã kết nối mô hình AI thành công.";
+      } catch (error) {
+        modelStatus.textContent = "Chưa tải được mô hình. Hãy kiểm tra kết nối và đường dẫn model.";
+        console.error(error);
+      }
+    }
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+    }
+
+    async function startCamera() {
+      stopCamera();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facingMode } },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.style.display = "block";
+        uploadedImage.style.display = "none";
+        placeholder.style.display = "none";
+        selectedSource = video;
+        predictButton.disabled = false;
+        switchButton.disabled = false;
+        statusText.textContent = "Camera đã sẵn sàng. Đưa vật thể vào khung hình rồi nhấn Phân loại.";
+      } catch (error) {
+        statusText.textContent = "Không mở được camera. Hãy cho phép quyền camera hoặc dùng chức năng tải ảnh lên.";
+      }
+    }
+
+    startButton.addEventListener("click", startCamera);
+    switchButton.addEventListener("click", async () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      await startCamera();
+    });
+
+    imageInput.addEventListener("change", event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      stopCamera();
+      const imageUrl = URL.createObjectURL(file);
+      uploadedImage.onload = () => {
+        uploadedImage.style.display = "block";
+        video.style.display = "none";
+        placeholder.style.display = "none";
+        selectedSource = uploadedImage;
+        predictButton.disabled = false;
+        statusText.textContent = "Đã chọn ảnh. Nhấn Phân loại để xem kết quả.";
+      };
+      uploadedImage.src = imageUrl;
+    });
+
+    function friendlyName(label) {
+      const name = label.toLowerCase();
+      if (name.includes("plastic") || name.includes("nhựa")) return "Nhựa";
+      if (name.includes("paper") || name.includes("giấy")) return "Giấy";
+      if (name.includes("metal") || name.includes("kim loại")) return "Kim loại";
+      if (name.includes("composite") || name.includes("carton") || name.includes("phức hợp")) return "Vật liệu phức hợp";
+      if (name.includes("difficult") || name.includes("hard") || name.includes("khó")) return "Khó phân loại";
+      if (name.includes("unknown") || name.includes("uncertain") || name.includes("không xác định")) return "Không xác định rõ";
+      return label;
+    }
+
+    function getAdvice(label) {
+      const name = friendlyName(label);
+      const tips = {
+        "Nhựa": "Kiểm tra ký hiệu trên bao bì, làm sạch nếu phù hợp và đưa đến điểm thu gom tái chế.",
+        "Giấy": "Giữ giấy khô, sạch; giấy dính dầu mỡ hoặc thức ăn có thể không phù hợp để tái chế.",
+        "Kim loại": "Làm sạch lon hoặc vật chứa nếu an toàn, để riêng theo hướng dẫn thu gom.",
+        "Vật liệu phức hợp": "Bao bì nhiều lớp thường khó tái chế. Hãy kiểm tra hướng dẫn thu gom tại địa phương.",
+        "Khó phân loại": "Vật thể có thể gồm nhiều chất liệu. Hãy quan sát ký hiệu bao bì hoặc hỏi đơn vị thu gom.",
+        "Không xác định rõ": "AI chưa đủ chắc chắn. Hãy chụp lại ảnh rõ hơn, đủ sáng và chỉ có một vật thể trong khung hình."
+      };
+      return tips[name] || "Hãy kiểm tra chất liệu và ký hiệu trên vật thể trước khi chọn cách xử lý.";
+    }
+
+    predictButton.addEventListener("click", async () => {
+      if (!model) {
+        statusText.textContent = "Mô hình chưa tải xong. Vui lòng thử lại sau.";
+        return;
+      }
+      if (!selectedSource) return;
+      predictButton.disabled = true;
+      statusText.textContent = "AI đang phân tích hình ảnh...";
+      try {
+        const predictions = await model.predict(selectedSource);
+        predictions.sort((a, b) => b.probability - a.probability);
+        const best = predictions[0];
+        const percent = Math.round(best.probability * 100);
+        const lowConfidence = best.probability < CONFIDENCE_LIMIT;
+        const shownName = lowConfidence ? "Không xác định rõ" : friendlyName(best.className);
+
+        document.getElementById("result-name").textContent = shownName;
+        document.getElementById("confidence").textContent =
+          lowConfidence ? `Độ tin cậy cao nhất: ${percent}% · Chưa đủ chắc chắn để kết luận.`
+                       : `Độ tin cậy: ${percent}%`;
+        document.getElementById("meter-fill").style.width = percent + "%";
+        document.getElementById("advice").innerHTML =
+          "<strong>Gợi ý xử lý:</strong><br>" + getAdvice(shownName);
+        statusText.textContent = "Đã phân tích xong. Kết quả chỉ mang tính hỗ trợ tham khảo.";
+      } catch (error) {
+        statusText.textContent = "Có lỗi khi phân loại ảnh. Hãy thử ảnh khác.";
+        console.error(error);
+      } finally {
+        predictButton.disabled = false;
+      }
+    });
+
+    document.querySelectorAll(".faq button").forEach(button => {
+      button.addEventListener("click", () => {
+        const answer = button.nextElementSibling;
+        const isOpen = answer.style.display === "block";
+        document.querySelectorAll(".faq-answer").forEach(item => item.style.display = "none");
+        answer.style.display = isOpen ? "none" : "block";
+        answer.textContent = button.dataset.answer;
+      });
+    });
+
+    loadModel();
+    window.addEventListener("beforeunload", stopCamera);
+  </script>
+</body>
+</html>
