@@ -159,6 +159,9 @@
           <img id="uploaded-image" alt="Ảnh rác được chọn">
         </div>
         <div class="controls">
+          <select id="camera-select" style="padding:12px;border-radius:11px;">
+  <option value="">Đang tìm camera...</option>
+</select>
           <button class="primary" id="start-camera">Bật camera</button>
           <button class="soft" id="switch-camera" disabled>Đổi camera</button>
           <label class="upload-label" for="image-input">Tải ảnh lên</label>
@@ -224,6 +227,8 @@
     const statusText = document.getElementById("status");
     const modelStatus = document.getElementById("model-status");
 
+    const cameraSelect = document.getElementById("camera-select");
+    
     async function loadModel() {
       try {
         modelStatus.textContent = "Đang tải mô hình AI...";
@@ -235,21 +240,40 @@
       }
     }
 
-    function stopCamera() {
+    
+      function stopCamera() {
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
         stream = null;
       }
-      video.srcObject = null;
+        video.srcObject = null;
     }
+    
+async function loadCameras() {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const cameras = devices.filter(device => device.kind === "videoinput");
 
+  cameraSelect.innerHTML = "";
+
+  cameras.forEach((camera, index) => {
+    const option = document.createElement("option");
+    option.value = camera.deviceId;
+    option.textContent = camera.label || `Camera ${index + 1}`;
+    cameraSelect.appendChild(option);
+  });
+}
+  loadCameras();  
     async function startCamera() {
       stopCamera();
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode } },
-          audio: false
-        });
+        const selectedCameraId = cameraSelect.value;
+
+stream = await navigator.mediaDevices.getUserMedia({
+  video: selectedCameraId
+    ? { deviceId: { exact: selectedCameraId } }
+    : { facingMode: { ideal: facingMode } },
+  audio: false
+});
         video.srcObject = stream;
         video.style.display = "block";
         uploadedImage.style.display = "none";
